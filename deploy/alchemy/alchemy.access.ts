@@ -69,6 +69,11 @@ export const emailAccessGate = (options: {
   emails: string[];
   /** Turn on Access Managed OAuth so MCP clients can sign in. */
   managedOAuth?: boolean;
+  /**
+   * How long a sign-in lasts, as a Go duration ("720h"), for both browser
+   * sessions and MCP clients' OAuth sessions. Unset keeps Cloudflare's 24h.
+   */
+  sessionDuration?: string;
 }) =>
   Effect.gen(function* () {
     const allow = yield* Cloudflare.Access.Policy(options.policyId, {
@@ -89,12 +94,16 @@ export const emailAccessGate = (options: {
           ]
         : undefined,
       policies: [allow.policyId],
+      sessionDuration: options.sessionDuration,
       // Lets CLI and desktop MCP clients register localhost callbacks.
       // Unset fields (HTTPS redirect URIs, token lifetimes) keep whatever is
       // set in the dashboard.
       oauthConfiguration: options.managedOAuth
         ? {
             enabled: true,
+            grant: options.sessionDuration
+              ? { sessionDuration: options.sessionDuration }
+              : undefined,
             dynamicClientRegistration: {
               enabled: true,
               allowAnyOnLocalhost: true,

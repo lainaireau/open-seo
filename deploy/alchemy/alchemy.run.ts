@@ -287,6 +287,8 @@ const resolveSelfHostAccess = (
         extraDomain: customDomain || undefined,
         emails: allowedEmails,
         managedOAuth: true,
+        sessionDuration:
+          (yield* optionalVar("ACCESS_SESSION_DURATION")) || undefined,
       });
       policyAud = application.aud;
     }
