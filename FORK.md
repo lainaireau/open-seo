@@ -23,7 +23,7 @@ pnpm deploy:selfhost --yes
 ```
 
 - If the deploy fails with "Cloudflare OAuth refresh failed" or a missing `access:write` scope, run `pnpm alchemy login deploy/alchemy/alchemy.run.ts --configure` in your own terminal. Answer yes to "Customize OAuth scopes?" and select `access:write`.
-- After deploying, check that the Claude Desktop connector still connects.
+- After deploying, disconnect and reconnect the OpenSEO connector in Claude Desktop, then start a new chat. Claude Desktop keeps the tool definitions from its last connection, so tools whose output changed fail with "Structured content does not match the tool's output schema" until it reconnects.
 - `.env.selfhost` leaves `AUTH_MODE` unset, which keeps Cloudflare Access sign-in. Don't copy in the upstream template's `AUTH_MODE=password`.
 
 ## Update history
