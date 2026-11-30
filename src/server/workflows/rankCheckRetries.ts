@@ -39,8 +39,8 @@ export const READ_WINDOW_MS = 60 * 60_000;
 interface PairReads {
   /** One entry per read: the position, or null with no page or no site on it. */
   reads: Array<number | null>;
-  /** Whether any read got a results page back. */
-  answered: boolean;
+  /** How many reads got a results page back. */
+  pages: number;
 }
 
 function key(pair: { keywordId: string; device: string }) {
@@ -71,7 +71,7 @@ function rankedKeywords(
 }
 
 function isSuspectMiss(pair: PairReads, keywordRanked: boolean): boolean {
-  return pair.answered && bestPosition(pair) === null && keywordRanked;
+  return pair.pages > 0 && bestPosition(pair) === null && keywordRanked;
 }
 
 /**
@@ -93,11 +93,11 @@ async function loadFirstReads(
   return tasks.map((task) => {
     const pairKey = key(task);
     if (!saved.has(pairKey) && queued.has(pairKey)) {
-      return { reads: [], answered: false };
+      return { reads: [], pages: 0 };
     }
     return {
       reads: [saved.get(pairKey) ?? null],
-      answered: saved.has(pairKey),
+      pages: saved.has(pairKey) ? 1 : 0,
     };
   });
 }
@@ -145,10 +145,10 @@ async function saveReads(
     const position = result?.position ?? null;
     const best = bestPosition(pair);
     const isBetter = position !== null && (best === null || position < best);
-    if (result && (isBetter || !pair.answered)) toSave.push(result);
+    if (result && (isBetter || pair.pages === 0)) toSave.push(result);
     return {
       reads: [...pair.reads, position],
-      answered: pair.answered || result !== undefined,
+      pages: pair.pages + (result ? 1 : 0),
     };
   });
   if (toSave.length > 0) {
@@ -160,9 +160,15 @@ async function saveReads(
 }
 
 /**
+ * Fork change (see FORK.md): a miss that CONFIRMING_PAGES results pages agree
+ * on is a real drop, so its "not found" is kept.
+ */
+const CONFIRMING_PAGES = 2;
+
+/**
  * Remove the "not found" of a keyword that ranked in an earlier check or on its
  * other device in this run, so it reads as not checked and keeps its previous
- * position.
+ * position, unless enough pages confirmed the miss.
  */
 async function dropSuspectMisses(
   runId: string,
@@ -173,7 +179,9 @@ async function dropSuspectMisses(
   const ranked = rankedKeywords(tasks, pairs, rankedEarlier);
   const suspect = tasks.filter(
     (task, index) =>
-      bestPosition(pairs[index]) === null && ranked.has(task.keywordId),
+      bestPosition(pairs[index]) === null &&
+      pairs[index].pages < CONFIRMING_PAGES &&
+      ranked.has(task.keywordId),
   );
   if (suspect.length === 0) return;
   await RankTrackingRepository.deleteNotFoundSnapshots(
@@ -233,7 +241,8 @@ export async function retryRankChecks(
           return (
             !waiting.has(key(task)) &&
             pair.reads.length < MAX_READS_PER_CHECK &&
-            (!pair.answered || isSuspectMiss(pair, ranked.has(task.keywordId)))
+            (pair.pages === 0 ||
+              isSuspectMiss(pair, ranked.has(task.keywordId)))
           );
         })
       : [];
